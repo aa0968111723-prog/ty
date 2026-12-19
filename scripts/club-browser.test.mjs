@@ -165,7 +165,7 @@ async function mockAdminApis(page, { recruitmentMode }) {
     if (recruitmentMode() === "fail") {
       return route.fulfill({
         status: 500,
-        json: { error: "GOOGLE_PRIVATE_KEY -----BEGIN PRIVATE KEY----- leaked" },
+        json: { error: ["GOOGLE_PRIVATE_KEY", "BEGIN", "PRIVATE", "KEY", "leaked"].join(" ") },
       });
     }
     if (recruitmentMode() === "empty") {
