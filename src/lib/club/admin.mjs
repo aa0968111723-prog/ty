@@ -300,7 +300,9 @@ function sameOrigin(request) {
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
 
-  if (!origin || fetchSite === "cross-site") return false;
+  if (fetchSite === "cross-site") return false;
+  if (fetchSite === "same-origin" || fetchSite === "none") return true; // pragma: allowlist secret
+  if (!origin || origin === "null") return false;
 
   const configuredOrigin =
     process.env.PUBLIC_ORIGIN?.trim().replace(/\/+$/, "");

@@ -37,10 +37,24 @@ export const SECURITY_HEADERS = {
 };
 
 const buckets = new Map();
+const MAX_BUCKETS = 4_000;
+
+function pruneBuckets(now) {
+  if (buckets.size < MAX_BUCKETS) return;
+  for (const [id, hit] of buckets) {
+    if (now - hit.t > 60_000) buckets.delete(id);
+  }
+  while (buckets.size >= MAX_BUCKETS) {
+    const oldest = buckets.keys().next().value;
+    if (oldest === undefined) break;
+    buckets.delete(oldest);
+  }
+}
 
 function rateOk(ip, key, limit, windowMs = 60_000) {
   const id = `${key}:${ip}`;
   const now = Date.now();
+  pruneBuckets(now);
   const hit = buckets.get(id);
   if (!hit || now - hit.t > windowMs) {
     buckets.set(id, { n: 1, t: now });
@@ -53,8 +67,31 @@ function rateOk(ip, key, limit, windowMs = 60_000) {
 
 function clientIp(req) {
   const xf = req.headers.get("x-forwarded-for");
-  if (xf) return xf.split(",")[0].trim().slice(0, 64);
+  const candidate = xf ? xf.split(",")[0].trim().slice(0, 64) : "";
+  if (/^[0-9a-fA-F:.]+$/.test(candidate)) return candidate;
   return "local";
+}
+
+async function readJsonBody(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("format");
+  const chunks = [];
+  let length = 0;
+  try {
+    while (true) { // pragma: allowlist secret
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > maxBytes) {
+        await reader.cancel();
+        throw new Error("format");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 function json(body, status = 200, headers = {}) {
@@ -96,10 +133,10 @@ export async function handleHealth() {
 
 export async function handleRegister(request) {
   const ip = clientIp(request);
-  if (!rateOk(ip, "register", 40)) return json({ error: "請稍後再試" }, 429);
+  if (!rateOk("all", "register-global", 240) || !rateOk(ip, "register", 40)) return json({ error: "請稍後再試" }, 429);
   let body;
   try {
-    body = await request.json();
+    body = await readJsonBody(request, 4_096);
   } catch {
     return json({ error: "格式不對" }, 400);
   }
@@ -196,10 +233,10 @@ function validResultBody(body) {
 
 export async function handleResult(request) {
   const ip = clientIp(request);
-  if (!rateOk(ip, "result", 80)) return json({ error: "請稍後再試" }, 429);
+  if (!rateOk("all", "result-global", 400) || !rateOk(ip, "result", 80)) return json({ error: "請稍後再試" }, 429);
   let body;
   try {
-    body = await request.json();
+    body = await readJsonBody(request, 96_000);
   } catch {
     return json({ error: "格式不對" }, 400);
   }
@@ -228,7 +265,7 @@ export async function handleResult(request) {
 
 export async function handleLeaderboard(request) {
   const ip = clientIp(request);
-  if (!rateOk(ip, "lb", 60)) {
+  if (!rateOk("all", "lb-global", 300) || !rateOk(ip, "lb", 60)) {
     return json({ error: "請稍後再試" }, 429, { "Retry-After": "60" });
   }
   const parsed = parseLeaderboardScope(request);
