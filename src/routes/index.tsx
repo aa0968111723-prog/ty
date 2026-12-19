@@ -157,7 +157,7 @@ function BoothApp() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error("Save failed");
-      if (body.sheetsOk === true) {
+      if (body.sheetsOk === true || body.localSaved === true) { // pragma: allowlist secret
         try {
           clearPendingResult(sessionStorage, payload.submissionId);
         } catch {

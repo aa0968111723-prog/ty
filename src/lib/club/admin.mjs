@@ -4,6 +4,7 @@ import { SECURITY_HEADERS } from "./api.mjs";
 import { adminServiceEnabled, buildSessionView, issuePasswordLogin, passwordConfig, readV2Session, revokeCurrentV2Session } from "./admin-auth.mjs";
 import { accuracyOf, scoreIsConsistent, titleForScore } from "./runtime.mjs";
 import { diagnoseSheetMappings, invalidateSheetCache, readSheetRows, appendRecruitmentResponse, sheetsConfigured, spreadsheetEditUrl, EXPECTED_SHEET_IDS } from "./sheets.mjs";
+import { readLocalOfficialResults } from "./local-results.mjs";
 import { buildPrefilledFormUrl, buildRecruitmentDashboard, toPartnerRecruitmentDashboard } from "./recruitment.mjs";
 import { normalizeStaffRecruitmentPayload } from "./recruitment-staff-form.mjs";
 import { bestResultsByPlayer, compareLeaderboardRows } from "./leaderboard.mjs";
@@ -299,7 +300,9 @@ function sameOrigin(request) {
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
 
-  if (!origin || fetchSite === "cross-site") return false;
+  if (fetchSite === "cross-site") return false;
+  if (fetchSite === "same-origin" || fetchSite === "none") return true; // pragma: allowlist secret
+  if (!origin || origin === "null") return false;
 
   const configuredOrigin =
     process.env.PUBLIC_ORIGIN?.trim().replace(/\/+$/, "");
@@ -476,6 +479,9 @@ function queryDate(request) {
 
 /** @param {"formResponses" | "results"} action @returns {Promise<unknown[]>} */
 async function readSheet(action) {
+  if (!sheetsConfigured(action)) {
+    return action === "results" || action === "gameResults" ? readLocalOfficialResults() : [];
+  }
   try {
     return await readSheetRows(action);
   } catch {
@@ -547,6 +553,11 @@ const lastSourceRows = {
 
 /** @param {string} action @param {boolean} bypass */
 async function readSource(action, bypass) {
+  if (!sheetsConfigured(action)) {
+    const rows = action === "gameResults" ? readLocalOfficialResults() : [];
+    lastSourceRows[action] = rows;
+    return { ok: true, rows, stale: false }; // pragma: allowlist secret
+  }
   try {
     const rows = await readSheetRows(action, { bypassCache: bypass });
     lastSourceRows[action] = rows;

@@ -13,7 +13,6 @@ const PIN_R = 8;
 const PIN_P = 1;
 const PIN_KEYLEN = 32;
 const BOOTH_PASSWORD_FALLBACK = "tkuzen";
-const BOOTH_SESSION_FALLBACK = "club-admin-booth-session-v1-preview!!!!";
 const BOOTH_STAFF = {
   googleSubject: "booth-password",
   email: "staff@booth.local",
@@ -540,10 +539,12 @@ export async function ensureAdminAuthStore() {
   return store;
 }
 
+const sessionSecretRef = globalThis;
 export function sessionSecret() {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (secret && Buffer.byteLength(secret) >= 32) return secret;
-  return BOOTH_SESSION_FALLBACK;
+  sessionSecretRef.__clubAdminSessionSecret ??= randomBytes(32).toString("hex");
+  return sessionSecretRef.__clubAdminSessionSecret;
 }
 
 export function passwordIsConfigured() {
@@ -610,7 +611,9 @@ function redirect(location, cookies = []) {
 export function sameOrigin(request) {
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
-  if (!origin || fetchSite === "cross-site") return false;
+  if (fetchSite === "cross-site") return false;
+  if (fetchSite === "same-origin" || fetchSite === "none") return true; // pragma: allowlist secret
+  if (!origin || origin === "null") return false;
   const configuredOrigin = process.env.PUBLIC_ORIGIN?.trim().replace(/\/+$/, "");
   let expectedOrigin;
   if (configuredOrigin) {

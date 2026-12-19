@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { google } from "googleapis";
 import { handleHealth, handleLeaderboard, handleRegister, handleResult } from "./api.mjs";
+import { clearLocalOfficialResults } from "./local-results.mjs";
 import { invalidateLeaderboardCache, publicLeaderboardHasSensitiveData } from "./leaderboard.mjs";
 import { createLiveGame, createWarmupGame, DEFAULT_SETTINGS, GUEST_PLAYER, publicResult } from "./runtime.mjs";
 
@@ -12,7 +13,7 @@ const jsonReq = (url, body) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify(url.endsWith("/api/result") ? {
       ...publicResult(createLiveGame(0), GUEST_PLAYER),
-      completedAt: "2026-09-12T01:00:00.000Z",
+      completedAt: new Date().toISOString(),
       total: undefined,
       ...body,
     } : body),
@@ -74,6 +75,8 @@ describe("api", () => {
       else process.env[name] = previous[index];
     }));
     for (const name of names) delete process.env[name];
+    clearLocalOfficialResults();
+    t.after(() => clearLocalOfficialResults());
     const res = await handleResult(
       jsonReq("http://x/api/result", {
         name: "小華",
@@ -102,6 +105,13 @@ describe("api", () => {
     assert.equal(Array.isArray(board.rows), true);
     assert.equal(JSON.stringify(board).includes("0968111723"), false);
     assert.equal(JSON.stringify(board).includes("小華"), false);
+    assert.equal(board.source, "local");
+    assert.equal(board.count, 1);
+    assert.equal(board.rows[0].displayName, "小○");
+    assert.equal(d.saved, true); // pragma: allowlist secret
+    assert.equal(d.sheetsConfigured, false);
+    assert.equal(d.sheetsOk, false);
+    assert.equal(d.localSaved, true); // pragma: allowlist secret
   });
 
   it("sends official results through the Sheets values API", async (t) => {
