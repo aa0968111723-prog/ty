@@ -23,6 +23,16 @@ const TECHNICAL =
  * @param {string} [fallback]
  */
 export function publicAdminError(raw, fallback = PUBLIC_ERROR_FALLBACK) {
+  return mapPublicAdminError(raw, fallback);
+}
+
+/** @param {unknown} raw @param {string} [fallback] */
+export function publicError(raw, fallback = PUBLIC_ERROR_FALLBACK) {
+  return mapPublicAdminError(raw, fallback);
+}
+
+/** @param {unknown} raw @param {string} [fallback] */
+function mapPublicAdminError(raw, fallback = PUBLIC_ERROR_FALLBACK) {
   const text = String(raw ?? "").trim();
   if (!text) return fallback;
   const mapped = KNOWN[text.toLowerCase()];

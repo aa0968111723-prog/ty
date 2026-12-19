@@ -373,8 +373,8 @@ export function saveText(kind: SaveKind, language: Language) {
   }
   if (kind === "local") {
     return language === "zh"
-      ? "成績先留在畫面。公開榜只顯示遮罩姓名。"
-      : "Your score is shown here for now. The public board shows a masked name only.";
+      ? "成績已記在本站暫存榜。公開榜只顯示遮罩姓名。"
+      : "Your score is kept on this site for now. The public board shows a masked name only.";
   }
   return language === "zh"
     ? "成績沒有登記成功。請跟攤位同學說一聲。"

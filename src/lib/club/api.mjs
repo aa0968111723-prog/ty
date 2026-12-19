@@ -15,6 +15,7 @@ import {
   validatePlayer,
 } from "./runtime.mjs";
 import { appendOfficialResult as appendResultToSheet, readSheetRows, sheetsConfigured } from "./sheets.mjs";
+import { appendLocalOfficialResult, readLocalOfficialResults } from "./local-results.mjs";
 import {
   buildPublicLeaderboard,
   dateInTaipei,
@@ -74,10 +75,10 @@ export async function loadPublicLeaderboard(scope, now = new Date()) {
   const cached = readLeaderboardCache(key);
   if (cached) return /** @type {Record<string, unknown>} */ ({ ...cached, cached: true });
   const configured = sheetsConfigured("gameResults");
-  const rows = configured ? await readSheetRows("gameResults") : [];
+  const rows = configured ? await readSheetRows("gameResults") : readLocalOfficialResults();
   const body = {
     ...buildPublicLeaderboard({ rows, scope, now }),
-    source: configured ? "game-sheet" : "unconfigured",
+    source: configured ? "game-sheet" : "local",
     cached: false,
   };
   writeLeaderboardCache(key, body);
@@ -109,7 +110,7 @@ export async function handleRegister(request) {
 
 async function appendOfficialResult(row) {
   const failed = { saved: false, duplicate: false };
-  if (!sheetsConfigured()) return failed;
+  if (!sheetsConfigured()) return appendLocalOfficialResult(row);
   try {
     const rowPayload = {
       name: row.name,
@@ -215,7 +216,8 @@ export async function handleResult(request) {
     saved: result.saved,
     duplicate: result.duplicate,
     sheetsConfigured: sheetsConfigured(),
-    sheetsOk: result.saved,
+    sheetsOk: sheetsConfigured() ? result.saved : false,
+    localSaved: !sheetsConfigured() && Boolean(result.saved),
     smtpConfigured: Boolean(process.env.SMTP_HOST),
     emailSent: false,
     clubName: CLUB_NAME,
